@@ -1,96 +1,80 @@
-import React, { useState, useEffect } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
-import BusinessList from './components/BusinessList';
-import Sidebar from './components/Sidebar';
-import Dashboard from './components/Dashboard';
-import Items from './components/Items';
-import Customers from './components/Customers';
-import Settings from './components/Settings';
-import CreateInvoice from './components/CreateInvoice';
-import ViewInvoice from './components/ViewInvoice';
-import CustomerDetails from './components/CustomerDetails';
-import Invoices from './components/Invoices';
+import { useEffect } from 'react'
+import { useLocation, HashRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BusinessProvider, useBusiness } from './context/BusinessContext'
+import { I18nProvider } from './context/I18nContext'
+import { ThemeProvider, useTheme } from './context/ThemeContext'
+import { applyAccentColor, DEFAULT_ACCENT } from './lib/colorUtils'
+import AppShell from './components/AppShell'
+import ToastStack from './components/ToastStack'
+import BusinessSelect from './pages/BusinessSelect'
+import Dashboard from './pages/Dashboard'
+import CreateInvoice from './pages/CreateInvoice'
+import Invoices from './pages/Invoices'
+import InvoiceDetail from './pages/InvoiceDetail'
+import Customers from './pages/Customers'
+import Items from './pages/Items'
+import TaxReport from './pages/TaxReport'
+import Settings from './pages/Settings'
 
-const App = () => {
-  const [data, setData] = useState({ businesses: [] });
-  const [currentBusinessId, setCurrentBusinessId] = useState(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+function RequireBusiness({ children }) {
+  const { activeBusiness } = useBusiness()
+  if(!activeBusiness) return <Navigate to="/select" replace />
+  return children
+}
 
-  //fetch the user data
+function AccentApplier() {
+  const { settings } = useBusiness()
+  const { theme } = useTheme()
+  const location = useLocation()
+
   useEffect(() => {
-    window.electronAPI.loadData().then(setData);
-  }, []);
+    applyAccentColor(settings?.accent_color || DEFAULT_ACCENT, theme)
+  }, [settings?.accent_color, theme, location.pathname])
 
-  //save data
-  const saveData = (newData) => {
-    setData(newData);
-    window.electronAPI.saveData(newData);
-  };
+  return null
+}
 
-  const currentBusiness = data.businesses.find(b => b.id === currentBusinessId);
+function AppRoutes() {
+  const { activeBusiness } = useBusiness()
 
-  //create business
-  const handleCreateBusiness = (name) => {
-    const newBusiness = {
-      id: crypto.randomUUID(),
-      name,
-      settings: { name: '', logo: '', address: '' },
-      items: [],
-      customers: [],
-      invoices: [],
-      lastInvoiceNumber: 0,
-    };
-    const newData = { ...data, businesses: [...data.businesses, newBusiness] };
-    saveData(newData);
-    setCurrentBusinessId(newBusiness.id);
-  };
-
-  //delete business but confirm with the user just in case
-  const handleDeleteBusiness = (id) => {
-    if(window.confirm('Are you sure you want to delete this business?')) {
-      const newData = { ...data, businesses: data.businesses.filter(b => b.id !== id) };
-      saveData(newData);
-      setCurrentBusinessId(null);
-    }
-  };
-
-  //function to update save file
-  const updateCurrentBusiness = (updates) => {
-    const newBusinesses = data.businesses.map(b => 
-      b.id === currentBusinessId ? { ...b, ...updates } : b
-    );
-    saveData({ ...data, businesses: newBusinesses });
-  };
-
-  //main page if user have no selected a business
-  if(!currentBusinessId) {
-    return <BusinessList 
-      businesses={data.businesses} 
-      onCreate={handleCreateBusiness} 
-      onSelect={setCurrentBusinessId} 
-      onDelete={handleDeleteBusiness} 
-    />;
-  }
-
-  //all the pages
   return (
-    <div>
-      <Sidebar open={sidebarOpen} onToggle={() => setSidebarOpen(!sidebarOpen)} />
-      <div className={`content ${sidebarOpen ? '' : 'full'}`}>
-        <Routes>
-          <Route path="/dashboard" element={<Dashboard business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="/items" element={<Items business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="/customers" element={<Customers business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="/customers/:customerId" element={<CustomerDetails business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="/settings" element={<Settings business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="/create-invoice" element={<CreateInvoice business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="/invoice/:id/view" element={<ViewInvoice business={currentBusiness} />} />
-          <Route path="/invoices" element={<Invoices business={currentBusiness} updateBusiness={updateCurrentBusiness} />} />
-          <Route path="*" element={<Navigate to="/dashboard" />} />
-        </Routes>
-      </div>
-    </div>
-  );
-};
+    <Routes>
+      <Route path="/select" element={<BusinessSelect />} />
+      <Route
+        path="/"
+        element={
+          <RequireBusiness>
+            <AppShell />
+          </RequireBusiness>
+        }
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="create" element={<CreateInvoice />} />
+        <Route path="invoices" element={<Invoices />} />
+        <Route path="invoices/:id" element={<InvoiceDetail />} />
+        <Route path="invoices/:id/edit" element={<CreateInvoice />} />
+        <Route path="customers" element={<Customers />} />
+        <Route path="items" element={<Items />} />
+        <Route path="tax-report" element={<TaxReport />} />
+        <Route path="settings" element={<Settings />} />
+      </Route>
+      <Route path="*" element={<Navigate to={activeBusiness ? '/' : '/select'} replace />} />
+    </Routes>
+  )
+}
 
-export default App;
+export default function App() {
+  return (
+    <ThemeProvider>
+      <BusinessProvider>
+        <I18nProvider>
+          <HashRouter>
+            <AccentApplier />
+            <AppRoutes />
+          </HashRouter>
+          <ToastStack />
+        </I18nProvider>
+      </BusinessProvider>
+    </ThemeProvider>
+  )
+}
